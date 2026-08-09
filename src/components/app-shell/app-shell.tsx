@@ -23,14 +23,17 @@ import { AutoComplete, Avatar, Badge, Button, Dropdown, Input, Tooltip } from "a
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { appNavigation, searchNavigation } from "@/lib/app-navigation";
+import { approvals } from "@/lib/demo-data";
 import {
-  parseCollapsedPreference,
-  parseThemePreference,
-  sidebarStorageKey,
-  themeStorageKey,
+  getCollapsedPreferenceSnapshot,
+  getThemePreferenceSnapshot,
+  setCollapsedPreference,
+  setThemePreference,
+  subscribeCollapsedPreference,
+  subscribeThemePreference,
 } from "@/lib/ui-preferences";
 
 import styles from "./app-shell.module.css";
@@ -53,7 +56,7 @@ const navigation = appNavigation.map((item) => ({
 }));
 
 const quickLinks = [
-  { href: "/approvals", label: "我的待办", count: 12 },
+  { href: "/approvals", label: "我的待办", count: approvals.filter((item) => item.status === "待审批").length },
   { href: "/projects", label: "我发起的", count: 0 },
   { href: "/customers", label: "我关注的", count: 5 },
 ];
@@ -62,25 +65,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const searchRef = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState(false);
-  const [dark, setDark] = useState(false);
   const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    const storedTheme = parseThemePreference(localStorage.getItem(themeStorageKey));
-    const storedCollapsed = parseCollapsedPreference(localStorage.getItem(sidebarStorageKey));
-    setDark(storedTheme ? storedTheme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
-    setCollapsed(storedCollapsed ?? false);
-  }, []);
+  const theme = useSyncExternalStore(
+    subscribeThemePreference,
+    getThemePreferenceSnapshot,
+    () => "light",
+  );
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsedPreference,
+    getCollapsedPreferenceSnapshot,
+    () => false,
+  );
+  const dark = theme === "dark";
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.setItem(themeStorageKey, dark ? "dark" : "light");
   }, [dark]);
-
-  useEffect(() => {
-    localStorage.setItem(sidebarStorageKey, String(collapsed));
-  }, [collapsed]);
 
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -139,7 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <button
           className={styles.collapseButton}
-          onClick={() => setCollapsed((value) => !value)}
+          onClick={() => setCollapsedPreference(!collapsed)}
           aria-expanded={!collapsed}
           aria-label={collapsed ? "展开导航" : "收起导航"}
           title={collapsed ? "展开导航" : "收起导航"}
@@ -189,7 +189,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Dropdown>
             <Tooltip title="通知中心"><Badge count={12} size="small"><Button aria-label="通知中心" type="text" icon={<BellOutlined />} /></Badge></Tooltip>
             <Tooltip title={dark ? "切换浅色主题" : "切换深色主题"}>
-              <Button aria-label={dark ? "切换浅色主题" : "切换深色主题"} type="text" icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setDark((value) => !value)} />
+              <Button aria-label={dark ? "切换浅色主题" : "切换深色主题"} type="text" icon={dark ? <SunOutlined /> : <MoonOutlined />} onClick={() => setThemePreference(dark ? "light" : "dark")} />
             </Tooltip>
             <Avatar>李</Avatar>
             {!collapsed && (

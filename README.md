@@ -2,6 +2,8 @@
 
 一个新颖、专业、可扩展的企业数据管理系统。它将组织、客户、项目、合同、文件、审批、经营分析、权限与审计集中在同一套工作台中。
 
+当前版本：**v1.1.0**
+
 ![NEXUS Dashboard](docs/design/nexus-dashboard-reference.png)
 
 ## 功能
