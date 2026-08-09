@@ -18,7 +18,14 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { EChart } from "@/components/charts/echart";
-import { approvals, contracts, projects, trendData } from "@/lib/demo-data";
+import {
+  filterOperationalProjects,
+  formatCurrentMonthRange,
+  getDashboardTrend,
+  greetingFor,
+} from "@/lib/dashboard-metrics";
+import type { DashboardPeriod, ProjectOperationFilter } from "@/lib/dashboard-metrics";
+import { approvals, contracts, projects } from "@/lib/demo-data";
 
 import styles from "./dashboard.module.css";
 
@@ -39,20 +46,25 @@ const warnings = [
 ];
 
 export function DashboardView() {
-  const [period, setPeriod] = useState("月");
+  const [period, setPeriod] = useState<DashboardPeriod>("月");
+  const [projectFilter, setProjectFilter] = useState<ProjectOperationFilter>("全部项目");
+  const trendData = getDashboardTrend(period);
+  const visibleProjects = filterOperationalProjects(projects, projectFilter).slice(0, 4);
+  const pendingApprovals = approvals.filter((item) => item.status === "待审批");
+  const now = new Date();
 
   const trendOption = useMemo<EChartsOption>(() => ({
     animationDuration: 700,
     color: ["#5b5ce2", "#18b6d5"],
     tooltip: { trigger: "axis", backgroundColor: "#171a2b", borderWidth: 0, textStyle: { color: "#fff" } },
     grid: { left: 12, right: 16, top: 28, bottom: 10, containLabel: true },
-    xAxis: { type: "category", data: trendData.map((item) => item.month), boundaryGap: false, axisLine: { lineStyle: { color: "#e8eaf1" } }, axisTick: { show: false }, axisLabel: { color: "#8a91a5" } },
+    xAxis: { type: "category", data: trendData.map((item) => item.label), boundaryGap: false, axisLine: { lineStyle: { color: "#e8eaf1" } }, axisTick: { show: false }, axisLabel: { color: "#8a91a5" } },
     yAxis: { type: "value", axisLabel: { formatter: "{value}万", color: "#8a91a5" }, splitLine: { lineStyle: { color: "#eef0f5", type: "dashed" } } },
     series: [
       { name: "营业收入", type: "line", smooth: true, symbolSize: 7, data: trendData.map((item) => item.revenue), lineStyle: { width: 3 }, areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: "rgba(91,92,226,.20)" }, { offset: 1, color: "rgba(91,92,226,0)" }] } } },
       { name: "回款金额", type: "line", smooth: true, symbolSize: 7, data: trendData.map((item) => item.collection), lineStyle: { width: 3 } },
     ],
-  }), []);
+  }), [trendData]);
 
   const customerOption = useMemo<EChartsOption>(() => ({
     color: ["#5b5ce2", "#16b6d5", "#10a779", "#f5a524", "#ef6b72"],
@@ -69,11 +81,11 @@ export function DashboardView() {
       <section className={styles.pageHeader}>
         <div>
           <p className={styles.eyebrow}>BUSINESS COMMAND CENTER</p>
-          <h1>早上好，李明远 <span>👋</span></h1>
+          <h1>{greetingFor(now)}，李明远 <span>👋</span></h1>
           <p><span className={styles.liveDot} />业务运行良好 · 数据于今日 8:00 更新</p>
         </div>
         <div className={styles.headerTools}>
-          <Button icon={<CalendarOutlined />}>本月（6.1 - 6.30）</Button>
+          <Button icon={<CalendarOutlined />}>{formatCurrentMonthRange(now)}</Button>
           <Button>自定义看板</Button>
         </div>
       </section>
@@ -104,7 +116,7 @@ export function DashboardView() {
               <h2>营收与回款趋势</h2>
               <p><span className={styles.legendIndigo} />营业收入（万元） <span className={styles.legendCyan} />回款金额（万元）</p>
             </div>
-            <Segmented options={["日", "周", "月"]} value={period} onChange={(value) => setPeriod(String(value))} />
+            <Segmented<DashboardPeriod> options={["日", "周", "月"]} value={period} onChange={setPeriod} />
           </div>
           <EChart option={trendOption} height={285} />
         </article>
@@ -141,15 +153,28 @@ export function DashboardView() {
       <div className={styles.middleGrid}>
         <article className={`${styles.panel} ${styles.operations}`}>
           <div className={styles.panelHeader}>
-            <div className={styles.tabs}><h2>项目与合同运营</h2><button className={styles.selectedTab}>全部项目</button><button>在执行</button><button>已完成</button></div>
+            <div className={styles.tabs}>
+              <h2>项目与合同运营</h2>
+              {(["全部项目", "在执行", "已完成"] as const).map((filter) => (
+                <button
+                  aria-pressed={projectFilter === filter}
+                  className={projectFilter === filter ? styles.selectedTab : undefined}
+                  key={filter}
+                  onClick={() => setProjectFilter(filter)}
+                  type="button"
+                >
+                  {filter}
+                </button>
+              ))}
+            </div>
             <Link href="/projects">查看全部项目 ›</Link>
           </div>
           <div className={styles.tableWrap}>
             <table>
               <thead><tr><th>项目 / 合同名称</th><th>客户名称</th><th>负责人</th><th>进度</th><th>合同金额</th><th>回款进度</th><th>状态</th><th>结束日期</th></tr></thead>
               <tbody>
-                {projects.slice(0, 4).map((project, index) => {
-                  const contract = contracts[index];
+                {visibleProjects.map((project) => {
+                  const contract = contracts.find((item) => item.customer === project.customer);
                   const tone = project.status === "风险" ? "orange" : project.status === "已完成" ? "green" : "blue";
                   return (
                     <tr key={project.id}>
@@ -170,8 +195,8 @@ export function DashboardView() {
         </article>
 
         <aside className={`${styles.panel} ${styles.approvalPanel}`}>
-          <div className={styles.panelHeader}><h2>待办审批 <span>(12)</span></h2><Link href="/approvals">全部 ›</Link></div>
-          {approvals.slice(0, 3).map((item) => (
+          <div className={styles.panelHeader}><h2>待办审批 <span>({pendingApprovals.length})</span></h2><Link href="/approvals">全部 ›</Link></div>
+          {pendingApprovals.slice(0, 3).map((item) => (
             <Link className={styles.approvalItem} href="/approvals" key={item.id}>
               <span className={styles.approvalIcon}><ClockCircleOutlined /></span>
               <div><strong>{item.title}</strong><small>{item.applicant} 提交 · {item.submittedAt}</small></div>
